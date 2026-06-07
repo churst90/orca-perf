@@ -61,6 +61,7 @@ class SpeechSettings:
     KEY_SPEAK_DESCRIPTION = "speak-description"
     KEY_SPEAK_POSITION_IN_SET = "speak-position-in-set"
     KEY_SPEAK_ROLE_FIRST_DURING_CARET_NAVIGATION = "speak-role-first-during-caret-navigation"
+    KEY_SPEAK_ROLE_FIRST_ROLES = "speak-role-first-roles"
     KEY_SPEAK_WIDGET_MNEMONIC = "speak-widget-mnemonic"
     KEY_SPEAK_TUTORIAL_MESSAGES = "speak-tutorial-messages"
     KEY_REPEATED_CHARACTER_LIMIT = "repeated-character-limit"

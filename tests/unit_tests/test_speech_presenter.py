@@ -32,6 +32,8 @@
 
 from __future__ import annotations
 
+import ast
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -625,3 +627,28 @@ class TestSpeechPresenter:
 
         mock_monitor.destroy.assert_called_once()
         assert presenter._monitor is None
+
+    def test_role_first_roles_default_matches_gsetting(self) -> None:
+        """The runtime default and the gsetting default list the same roles."""
+
+        source = Path(__file__).parents[2] / "src" / "orca" / "speech_presenter.py"
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+        runtime: list[str] = []
+        schema: list[str] = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "_DEFAULT_ROLE_FIRST_ROLES"
+                for t in node.targets
+            ):
+                runtime = list(ast.literal_eval(node.value))
+            if isinstance(node, ast.Call) and any(
+                kw.arg == "key"
+                and isinstance(kw.value, ast.Attribute)
+                and kw.value.attr == "KEY_SPEAK_ROLE_FIRST_ROLES"
+                for kw in node.keywords
+            ):
+                for kw in node.keywords:
+                    if kw.arg == "default" and isinstance(kw.value, ast.List):
+                        schema = ast.literal_eval(kw.value)
+        assert runtime
+        assert runtime == schema

@@ -176,6 +176,8 @@ class MissingDocumentation:
         ("metadata", "internal-name"): "Internal profile metadata",
         ("pronunciations", "entries"): "Pronunciation dictionary editor",
         ("speech", "repeated-character-limit"): "No preferences control",
+        ("speech", "speak-role-first-during-caret-navigation"): "Local patch, not in help",
+        ("speech", "speak-role-first-roles"): "Local patch, not in help",
         ("speech", "speech-server-factory"): "Speech system chooser",
         ("text-attributes", "attributes-to-braille"): "Attribute list editor",
         ("text-attributes", "attributes-to-speak"): "Attribute list editor",

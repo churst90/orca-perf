@@ -100,6 +100,7 @@ class SpeechGeneratorContext(GeneratorContext):
     speak_tutorial_messages: bool
     speak_position_in_set: bool
     speak_role_first_during_caret_navigation: bool
+    speak_role_first_roles: frozenset[str]
     speak_widget_mnemonic: bool
     speak_blank_lines: bool
     speak_indentation: bool

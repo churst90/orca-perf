@@ -113,6 +113,19 @@ class VerbosityLevel(Enum):
         return self.name.lower()
 
 
+# Must match the default of the speak-role-first-roles gsetting below.
+_DEFAULT_ROLE_FIRST_ROLES = (
+    "link",
+    "heading",
+    "check-box",
+    "push-button",
+    "radio-button",
+    "page-tab",
+    "entry",
+    "toggle-button",
+)
+
+
 @gsettings_registry.get_registry().gsettings_schema("org.gnome.Orca.Speech", name="speech")
 class SpeechPresenter(Extension):
     """Configures verbosity settings and adjusts strings for speech presentation."""
@@ -258,6 +271,69 @@ class SpeechPresenter(Extension):
             value,
         )
         return True
+
+    @gsettings_registry.get_registry().gsetting(
+        key=SpeechSettings.KEY_SPEAK_ROLE_FIRST_ROLES,
+        schema="speech",
+        gtype="as",
+        default=[
+            "link",
+            "heading",
+            "check-box",
+            "push-button",
+            "radio-button",
+            "page-tab",
+            "entry",
+            "toggle-button",
+        ],
+        summary="Roles spoken before their content during caret navigation "
+        "(when speak-role-first-during-caret-navigation is on)",
+    )
+    @dbus_service.getter
+    def get_speak_role_first_roles(self) -> list[str]:
+        """Returns the role tokens that lead with their role during caret nav."""
+
+        return self._get_setting(
+            SpeechSettings.KEY_SPEAK_ROLE_FIRST_ROLES, "as", default=list(_DEFAULT_ROLE_FIRST_ROLES)
+        )
+
+    @dbus_service.setter
+    def set_speak_role_first_roles(self, value: list[str]) -> bool:
+        """Sets the role tokens that lead with their role during caret nav."""
+
+        tokens = ["SPEECH PRESENTER: Setting speak role first roles to", value, "."]
+        debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
+        gsettings_registry.get_registry().set_runtime_value(
+            self._SCHEMA,
+            SpeechSettings.KEY_SPEAK_ROLE_FIRST_ROLES,
+            value,
+        )
+        return True
+
+    def _role_first_preference(self, token: str, label: str) -> SpeechPreference:
+        """Returns the preferences row that toggles role-first for one role token."""
+
+        return SpeechPreference(
+            f"speak-role-first-{token}",
+            label,
+            lambda: self._get_role_first_token(token),
+            lambda value: self._set_role_first_token(token, enabled=value),
+        )
+
+    def _get_role_first_token(self, token: str) -> bool:
+        """Returns whether token is in the role-first roles list."""
+
+        return token in self.get_speak_role_first_roles()
+
+    def _set_role_first_token(self, token: str, *, enabled: bool) -> bool:
+        """Adds or removes token from the role-first roles list."""
+
+        roles = list(self.get_speak_role_first_roles())
+        if enabled and token not in roles:
+            roles.append(token)
+        elif not enabled and token in roles:
+            roles.remove(token)
+        return self.set_speak_role_first_roles(roles)
 
     @gsettings_registry.get_registry().gsetting(
         key=SpeechSettings.KEY_SPEAK_WIDGET_MNEMONIC,
@@ -2388,6 +2464,7 @@ class SpeechPresenter(Extension):
             speak_role_first_during_caret_navigation=(
                 self.get_speak_role_first_during_caret_navigation()
             ),
+            speak_role_first_roles=frozenset(self.get_speak_role_first_roles()),
             speak_widget_mnemonic=self.get_speak_widget_mnemonic(),
             speak_blank_lines=self.get_speak_blank_lines(),
             speak_indentation=self.get_speak_indentation(),
@@ -2764,6 +2841,14 @@ class SpeechPresenter(Extension):
                 self.get_speak_role_first_during_caret_navigation,
                 self.set_speak_role_first_during_caret_navigation,
             ),
+            self._role_first_preference("link", guilabels.ROLE_FIRST_LINKS),
+            self._role_first_preference("heading", guilabels.ROLE_FIRST_HEADINGS),
+            self._role_first_preference("check-box", guilabels.ROLE_FIRST_CHECK_BOXES),
+            self._role_first_preference("push-button", guilabels.ROLE_FIRST_BUTTONS),
+            self._role_first_preference("radio-button", guilabels.ROLE_FIRST_RADIO_BUTTONS),
+            self._role_first_preference("page-tab", guilabels.ROLE_FIRST_TABS),
+            self._role_first_preference("entry", guilabels.ROLE_FIRST_EDIT_FIELDS),
+            self._role_first_preference("toggle-button", guilabels.ROLE_FIRST_TOGGLE_BUTTONS),
             SpeechPreference(
                 SpeechSettings.KEY_SPEAK_WIDGET_MNEMONIC,
                 guilabels.PRESENT_OBJECT_MNEMONICS,
