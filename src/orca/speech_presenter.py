@@ -227,6 +227,39 @@ class SpeechPresenter(Extension):
         return True
 
     @gsettings_registry.get_registry().gsetting(
+        key=SpeechSettings.KEY_SPEAK_ROLE_FIRST_DURING_CARET_NAVIGATION,
+        schema="speech",
+        gtype="b",
+        default=False,
+        summary="Speak role before content for links/headings during caret navigation "
+        "(NVDA-style ordering; structural navigation stays content-first)",
+    )
+    @dbus_service.getter
+    def get_speak_role_first_during_caret_navigation(self) -> bool:
+        """Returns whether role precedes content during caret navigation."""
+
+        return self._get_setting(
+            SpeechSettings.KEY_SPEAK_ROLE_FIRST_DURING_CARET_NAVIGATION, "b", default=False
+        )
+
+    @dbus_service.setter
+    def set_speak_role_first_during_caret_navigation(self, value: bool) -> bool:
+        """Sets whether role precedes content during caret navigation."""
+
+        tokens = [
+            "SPEECH PRESENTER: Setting speak role first during caret navigation to",
+            value,
+            ".",
+        ]
+        debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
+        gsettings_registry.get_registry().set_runtime_value(
+            self._SCHEMA,
+            SpeechSettings.KEY_SPEAK_ROLE_FIRST_DURING_CARET_NAVIGATION,
+            value,
+        )
+        return True
+
+    @gsettings_registry.get_registry().gsetting(
         key=SpeechSettings.KEY_SPEAK_WIDGET_MNEMONIC,
         schema="speech",
         gtype="b",
@@ -2352,6 +2385,9 @@ class SpeechPresenter(Extension):
             speak_description=self.get_speak_description(),
             speak_tutorial_messages=self.get_speak_tutorial_messages(),
             speak_position_in_set=self.get_speak_position_in_set(),
+            speak_role_first_during_caret_navigation=(
+                self.get_speak_role_first_during_caret_navigation()
+            ),
             speak_widget_mnemonic=self.get_speak_widget_mnemonic(),
             speak_blank_lines=self.get_speak_blank_lines(),
             speak_indentation=self.get_speak_indentation(),
@@ -2721,6 +2757,12 @@ class SpeechPresenter(Extension):
                 guilabels.SPEECH_SPEAK_CHILD_POSITION,
                 self.get_speak_position_in_set,
                 self.set_speak_position_in_set,
+            ),
+            SpeechPreference(
+                SpeechSettings.KEY_SPEAK_ROLE_FIRST_DURING_CARET_NAVIGATION,
+                guilabels.SPEECH_SPEAK_ROLE_FIRST,
+                self.get_speak_role_first_during_caret_navigation,
+                self.set_speak_role_first_during_caret_navigation,
             ),
             SpeechPreference(
                 SpeechSettings.KEY_SPEAK_WIDGET_MNEMONIC,
