@@ -70,6 +70,8 @@ def get_commands(owner: CaretNavigator) -> list[Command]:
     kb_unmodified_left = keybindings.KeyBinding("Left", keybindings.NO_MODIFIER_MASK)
     kb_ctrl_right = keybindings.KeyBinding("Right", keybindings.CTRL_MODIFIER_MASK)
     kb_ctrl_left = keybindings.KeyBinding("Left", keybindings.CTRL_MODIFIER_MASK)
+    kb_orca_right = keybindings.KeyBinding("Right", keybindings.ORCA_MODIFIER_MASK)
+    kb_orca_left = keybindings.KeyBinding("Left", keybindings.ORCA_MODIFIER_MASK)
     kb_unmodified_down = keybindings.KeyBinding("Down", keybindings.NO_MODIFIER_MASK)
     kb_unmodified_up = keybindings.KeyBinding("Up", keybindings.NO_MODIFIER_MASK)
     kb_unmodified_end = keybindings.KeyBinding("End", keybindings.NO_MODIFIER_MASK)
@@ -136,6 +138,24 @@ def get_commands(owner: CaretNavigator) -> list[Command]:
             cmdnames.CARET_NAVIGATION_PREV_WORD,
             desktop_keybinding=kb_ctrl_left,
             laptop_keybinding=kb_ctrl_left,
+            enabled=enabled,
+        ),
+        KeyboardCommand(
+            "next_sentence",
+            owner.next_sentence,
+            owner.GROUP_LABEL,
+            cmdnames.CARET_NAVIGATION_NEXT_SENTENCE,
+            desktop_keybinding=kb_orca_right,
+            laptop_keybinding=kb_orca_right,
+            enabled=enabled,
+        ),
+        KeyboardCommand(
+            "previous_sentence",
+            owner.previous_sentence,
+            owner.GROUP_LABEL,
+            cmdnames.CARET_NAVIGATION_PREV_SENTENCE,
+            desktop_keybinding=kb_orca_left,
+            laptop_keybinding=kb_orca_left,
             enabled=enabled,
         ),
         KeyboardCommand(

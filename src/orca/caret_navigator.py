@@ -1032,6 +1032,84 @@ class CaretNavigator(Extension):
 
     @dbus_service.command
     @navigation_command
+    def next_sentence(
+        self,
+        script: default.Script,
+        event: input_event.InputEvent | None = None,
+        *,
+        notify_user: bool = True,
+    ) -> bool:
+        """Moves to the next sentence."""
+
+        return self._move_to_sentence(script, event, notify_user=notify_user, forward=True)
+
+    @dbus_service.command
+    @navigation_command
+    def previous_sentence(
+        self,
+        script: default.Script,
+        event: input_event.InputEvent | None = None,
+        *,
+        notify_user: bool = True,
+    ) -> bool:
+        """Moves to the previous sentence."""
+
+        return self._move_to_sentence(script, event, notify_user=notify_user, forward=False)
+
+    def _move_to_sentence(
+        self,
+        script: default.Script,
+        event: input_event.InputEvent | None,
+        *,
+        notify_user: bool,
+        forward: bool,
+    ) -> bool:
+        """Moves to the next or previous sentence, crossing object boundaries if needed."""
+
+        _root, obj, offset = focus_manager.get_manager().resolve_caret_position(script)
+        if obj is None:
+            return False
+
+        if forward:
+            text, start, end = AXUtilities.get_next_sentence(obj, offset)
+        else:
+            text, start, end = AXUtilities.get_previous_sentence(obj, offset)
+        if not text:
+            if forward:
+                obj, offset = script.utilities.next_context(obj, offset, skip_space=True)
+            else:
+                obj, offset = script.utilities.previous_context(obj, offset, skip_space=True)
+            if obj is None:
+                return False
+            text, start, end = AXText.get_sentence_at_offset(obj, offset)
+            if not text:
+                return False
+
+        if not self._is_navigable_object(script, obj):
+            return False
+
+        contents = script.utilities.get_sentence_contents_at_offset(obj, start)
+        if not contents:
+            return False
+
+        self._last_input_event = event
+        presentation_manager.get_manager().interrupt_presentation()
+        self._set_caret_position(script, obj, start, reason=CaretSetReason.CARET_NAVIGATION)
+        focus_manager.get_manager().emit_region_changed(
+            obj,
+            start,
+            end,
+            mode=ActivePresentationMode.CARET_NAVIGATOR,
+        )
+
+        if notify_user and not AXUtilities.is_math_related(obj):
+            presenter = presentation_manager.get_manager()
+            presenter.speak_contents(contents)
+            presenter.display_contents(contents)
+        return True
+
+    @dbus_service.command
+    @navigation_command
     def next_line(
         self,
         script: default.Script,

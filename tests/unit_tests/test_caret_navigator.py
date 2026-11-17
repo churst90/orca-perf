@@ -1566,3 +1566,81 @@ class TestCaretNavigator:
         manager_instance.emit_region_changed.assert_called()
         call_kwargs = manager_instance.emit_region_changed.call_args
         assert call_kwargs.kwargs.get("mode") == ActivePresentationMode.CARET_NAVIGATOR
+
+    def test_next_sentence_moves_within_object(self, test_context: OrcaTestContext) -> None:
+        """Test next sentence moves to the following sentence in the same object."""
+
+        essential_modules = self._setup_dependencies(test_context)
+        manager = essential_modules["focus_manager_instance"]
+        from orca.caret_navigator import AXUtilities, CaretNavigator
+        from orca.enums import ActivePresentationMode, CaretSetReason
+
+        navigator = CaretNavigator()
+        mock_script = test_context.Mock()
+        text_obj = test_context.Mock()
+        contents = [(text_obj, 10, 22, "Second one. ")]
+        manager.resolve_caret_position.return_value = (None, text_obj, 3)
+        test_context.patch_object(
+            AXUtilities, "get_next_sentence", return_value=("Second one. ", 10, 22)
+        )
+        test_context.patch_object(AXUtilities, "is_math_related", return_value=False)
+        test_context.patch_object(navigator, "_is_navigable_object", return_value=True)
+        set_caret = test_context.patch_object(navigator, "_set_caret_position")
+        mock_script.utilities.get_sentence_contents_at_offset.return_value = contents
+        presenter = essential_modules["orca.presentation_manager"].get_manager()
+
+        assert navigator.next_sentence(mock_script) is True
+
+        manager.resolve_caret_position.assert_called_with(mock_script)
+        set_caret.assert_called_once_with(
+            mock_script, text_obj, 10, reason=CaretSetReason.CARET_NAVIGATION
+        )
+        manager.emit_region_changed.assert_called_once_with(
+            text_obj, 10, 22, mode=ActivePresentationMode.CARET_NAVIGATOR
+        )
+        presenter.speak_contents.assert_called_with(contents)
+        presenter.display_contents.assert_called_with(contents)
+
+    def test_previous_sentence_crosses_into_previous_object(
+        self, test_context: OrcaTestContext
+    ) -> None:
+        """Test previous sentence moves into the previous object at its start."""
+
+        essential_modules = self._setup_dependencies(test_context)
+        manager = essential_modules["focus_manager_instance"]
+        from orca.caret_navigator import AXText, AXUtilities, CaretNavigator
+
+        navigator = CaretNavigator()
+        mock_script = test_context.Mock()
+        text_obj = test_context.Mock()
+        prev_obj = test_context.Mock()
+        manager.resolve_caret_position.return_value = (None, text_obj, 0)
+        test_context.patch_object(AXUtilities, "get_previous_sentence", return_value=("", 0, 0))
+        mock_script.utilities.previous_context.return_value = (prev_obj, 7)
+        get_sentence = test_context.patch_object(
+            AXText, "get_sentence_at_offset", return_value=("Earlier. ", 0, 9)
+        )
+        test_context.patch_object(AXUtilities, "is_math_related", return_value=False)
+        test_context.patch_object(navigator, "_is_navigable_object", return_value=True)
+        set_caret = test_context.patch_object(navigator, "_set_caret_position")
+        mock_script.utilities.get_sentence_contents_at_offset.return_value = [
+            (prev_obj, 0, 9, "Earlier. ")
+        ]
+
+        assert navigator.previous_sentence(mock_script, notify_user=False) is True
+
+        mock_script.utilities.previous_context.assert_called_once_with(text_obj, 0, skip_space=True)
+        get_sentence.assert_called_once_with(prev_obj, 7)
+        assert set_caret.call_args.args[1:] == (prev_obj, 0)
+        presenter = essential_modules["orca.presentation_manager"].get_manager()
+        presenter.speak_contents.assert_not_called()
+
+    def test_next_sentence_without_caret_does_nothing(self, test_context: OrcaTestContext) -> None:
+        """Test next sentence returns False when there is no caret position."""
+
+        manager = self._setup_dependencies(test_context)["focus_manager_instance"]
+        from orca.caret_navigator import CaretNavigator
+
+        navigator = CaretNavigator()
+        manager.resolve_caret_position.return_value = (None, None, -1)
+        assert navigator.next_sentence(test_context.Mock()) is False
