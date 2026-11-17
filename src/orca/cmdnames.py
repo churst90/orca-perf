@@ -457,6 +457,24 @@ INCREASE_SPEECH_INFLECTION = _("Increase the speech inflection")
 # speech synthesis engine. Less inflection means a more monotone voice.
 DECREASE_SPEECH_INFLECTION = _("Decrease the speech inflection")
 
+# Translators: the synthesizer settings ring lets the user cycle through speech
+# settings (rate, pitch, volume, inflection) and adjust the selected one without
+# leaving the document. This command selects the next setting in the ring.
+SYNTH_RING_NEXT_SETTING = _("Cycle to the next synthesizer setting")
+
+# Translators: the synthesizer settings ring lets the user cycle through speech
+# settings (rate, pitch, volume, inflection) and adjust the selected one without
+# leaving the document. This command selects the previous setting in the ring.
+SYNTH_RING_PREVIOUS_SETTING = _("Cycle to the previous synthesizer setting")
+
+# Translators: the synthesizer settings ring lets the user cycle through speech
+# settings and adjust the selected one. This command increases the selected setting.
+SYNTH_RING_INCREASE_SETTING = _("Increase the selected synthesizer setting")
+
+# Translators: the synthesizer settings ring lets the user cycle through speech
+# settings and adjust the selected one. This command decreases the selected setting.
+SYNTH_RING_DECREASE_SETTING = _("Decrease the selected synthesizer setting")
+
 # Translators: Orca allows the user to turn speech synthesis on or off.
 #  We call it 'silencing'.
 TOGGLE_SPEECH = _("Toggle the silencing of speech")

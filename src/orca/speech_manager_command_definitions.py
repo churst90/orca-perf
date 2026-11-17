@@ -107,6 +107,10 @@ def get_documentation() -> CommandGroupDoc:
                     "increaseSpeechInflectionHandler",
                     "decreaseSpeechVolumeHandler",
                     "increaseSpeechVolumeHandler",
+                    "nextSynthSettingHandler",
+                    "previousSynthSettingHandler",
+                    "increaseSynthSettingHandler",
+                    "decreaseSynthSettingHandler",
                 ),
             ),
         ),
@@ -117,6 +121,12 @@ def get_commands(owner: SpeechManager) -> list[Command]:
     """Returns commands for speech management."""
 
     kb_orca_s = keybindings.KeyBinding("s", keybindings.ORCA_MODIFIER_MASK)
+    # The ring sits on Orca+Ctrl+Shift+arrows because the object navigator owns
+    # Orca+Ctrl+arrows: Left/Right cycle settings, Up/Down adjust the selected one.
+    kb_ring_next = keybindings.KeyBinding("Right", keybindings.ORCA_CTRL_SHIFT_MODIFIER_MASK)
+    kb_ring_previous = keybindings.KeyBinding("Left", keybindings.ORCA_CTRL_SHIFT_MODIFIER_MASK)
+    kb_ring_increase = keybindings.KeyBinding("Up", keybindings.ORCA_CTRL_SHIFT_MODIFIER_MASK)
+    kb_ring_decrease = keybindings.KeyBinding("Down", keybindings.ORCA_CTRL_SHIFT_MODIFIER_MASK)
 
     return [
         KeyboardCommand(
@@ -150,6 +160,38 @@ def get_commands(owner: SpeechManager) -> list[Command]:
             cmdnames.TOGGLE_SPEECH,
             desktop_keybinding=kb_orca_s,
             laptop_keybinding=kb_orca_s,
+        ),
+        KeyboardCommand(
+            "nextSynthSettingHandler",
+            owner.next_synth_setting,
+            owner.GROUP_LABEL,
+            cmdnames.SYNTH_RING_NEXT_SETTING,
+            desktop_keybinding=kb_ring_next,
+            laptop_keybinding=kb_ring_next,
+        ),
+        KeyboardCommand(
+            "previousSynthSettingHandler",
+            owner.previous_synth_setting,
+            owner.GROUP_LABEL,
+            cmdnames.SYNTH_RING_PREVIOUS_SETTING,
+            desktop_keybinding=kb_ring_previous,
+            laptop_keybinding=kb_ring_previous,
+        ),
+        KeyboardCommand(
+            "increaseSynthSettingHandler",
+            owner.increase_synth_setting,
+            owner.GROUP_LABEL,
+            cmdnames.SYNTH_RING_INCREASE_SETTING,
+            desktop_keybinding=kb_ring_increase,
+            laptop_keybinding=kb_ring_increase,
+        ),
+        KeyboardCommand(
+            "decreaseSynthSettingHandler",
+            owner.decrease_synth_setting,
+            owner.GROUP_LABEL,
+            cmdnames.SYNTH_RING_DECREASE_SETTING,
+            desktop_keybinding=kb_ring_decrease,
+            laptop_keybinding=kb_ring_decrease,
         ),
         KeyboardCommand(
             "decreaseSpeechRateHandler",

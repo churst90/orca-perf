@@ -2780,3 +2780,21 @@ def visited_link_count(count: int, *, only_if_found: bool = True) -> str:
     # Translators: This message presents the number of visited links in a
     # document.
     return ngettext("%d visited link", "%d visited links", count) % count
+
+
+# Translators: Spoken when the user cycles to this setting in the synthesizer
+# settings ring. It is followed by the current value, e.g. "Rate 50".
+SYNTH_RING_RATE = _("Rate")
+
+# Translators: Spoken when the user cycles to this setting in the synthesizer
+# settings ring. It is followed by the current value, e.g. "Pitch 5".
+SYNTH_RING_PITCH = _("Pitch")
+
+# Translators: Spoken when the user cycles to this setting in the synthesizer
+# settings ring. It is followed by the current value, e.g. "Volume 10".
+SYNTH_RING_VOLUME = _("Volume")
+
+# Translators: Spoken when the user cycles to this setting in the synthesizer
+# settings ring. The inflection is the synthesizer's pitch range. It is followed
+# by the current value.
+SYNTH_RING_INFLECTION = _("Inflection")

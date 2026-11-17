@@ -53,7 +53,7 @@ from .speech_manager_settings import SpeechManagerSettings
 from .speechserver import CapitalizationStyle, PunctuationStyle
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from typing import TypeVar
 
     from .acss import VoiceProperties
@@ -448,6 +448,8 @@ class SpeechManager(Extension):
         self._active_voice_set: str = gsettings_registry.PRIMARY_VOICE_SET
         self._auditioning_voice = False
         self._voice_set_command_names: set[str] = set()
+        # Index of the active setting in the synthesizer settings ring.
+        self._ring_index: int = 0
         super().__init__()
         gsettings_registry.get_registry().add_profile_change_observer(
             self.refresh_voice_set_commands
@@ -1179,6 +1181,105 @@ class SpeechManager(Extension):
             presentation_manager.get_manager().present_message(full, str(new_rate))
 
         return True
+
+    def _synth_ring_parameters(
+        self,
+    ) -> list[tuple[str, Callable[..., bool], Callable[..., bool], Callable[[], float]]]:
+        """Returns the synthesizer settings ring entries.
+
+        Each entry is (label, increase, decrease, getter). The increase and
+        decrease callables are the existing per-setting commands, so the ring
+        contributes no speech-control logic of its own; it only selects which
+        setting the adjust commands act on.
+        """
+
+        return [
+            (messages.SYNTH_RING_RATE, self.increase_rate, self.decrease_rate, self.get_rate),
+            (messages.SYNTH_RING_PITCH, self.increase_pitch, self.decrease_pitch, self.get_pitch),
+            (
+                messages.SYNTH_RING_VOLUME,
+                self.increase_volume,
+                self.decrease_volume,
+                self.get_volume,
+            ),
+            (
+                messages.SYNTH_RING_INFLECTION,
+                self.increase_pitch_range,
+                self.decrease_pitch_range,
+                self.get_pitch_range,
+            ),
+        ]
+
+    def _present_synth_ring_setting(self, script: default.Script | None) -> None:
+        """Announces the active ring setting and its current value, e.g. "Rate 50"."""
+
+        if script is None:
+            return
+        label, _increase, _decrease, getter = self._synth_ring_parameters()[self._ring_index]
+        full = f"{label} {float(getter()):g}"
+        presentation_manager.get_manager().present_message(full, full)
+
+    @dbus_service.command
+    def next_synth_setting(
+        self,
+        script: default.Script | None = None,
+        event: input_event.InputEvent | None = None,
+        *,
+        notify_user: bool = True,
+    ) -> bool:
+        """Selects the next setting in the synthesizer settings ring."""
+
+        tokens = ["SPEECH MANAGER: next_synth_setting. Script:", script, "Event:", event]
+        debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
+
+        self._ring_index = (self._ring_index + 1) % len(self._synth_ring_parameters())
+        if notify_user:
+            self._present_synth_ring_setting(script)
+        return True
+
+    @dbus_service.command
+    def previous_synth_setting(
+        self,
+        script: default.Script | None = None,
+        event: input_event.InputEvent | None = None,
+        *,
+        notify_user: bool = True,
+    ) -> bool:
+        """Selects the previous setting in the synthesizer settings ring."""
+
+        tokens = ["SPEECH MANAGER: previous_synth_setting. Script:", script, "Event:", event]
+        debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
+
+        self._ring_index = (self._ring_index - 1) % len(self._synth_ring_parameters())
+        if notify_user:
+            self._present_synth_ring_setting(script)
+        return True
+
+    @dbus_service.command
+    def increase_synth_setting(
+        self,
+        script: default.Script | None = None,
+        event: input_event.InputEvent | None = None,
+        *,
+        notify_user: bool = True,
+    ) -> bool:
+        """Increases the setting currently selected in the synthesizer settings ring."""
+
+        _label, increase, _decrease, _getter = self._synth_ring_parameters()[self._ring_index]
+        return increase(script, event, notify_user=notify_user)
+
+    @dbus_service.command
+    def decrease_synth_setting(
+        self,
+        script: default.Script | None = None,
+        event: input_event.InputEvent | None = None,
+        *,
+        notify_user: bool = True,
+    ) -> bool:
+        """Decreases the setting currently selected in the synthesizer settings ring."""
+
+        _label, _increase, decrease, _getter = self._synth_ring_parameters()[self._ring_index]
+        return decrease(script, event, notify_user=notify_user)
 
     @dbus_service.command
     def increase_rate(
