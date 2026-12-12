@@ -40,6 +40,7 @@ import orca
 from . import (
     ax_device_manager,
     command_manager,
+    dbus_service,
     debug,
     focus_manager,
     input_event,
@@ -158,6 +159,9 @@ class InputEventManager:
             debug.print_message(debug.LEVEL_INFO, msg, timestamp=True)
             return
 
+        if self._emit_keyboard_event(event, keycode, keysym, modifiers, text, pressed=pressed):
+            return
+
         manager = focus_manager.get_manager()
         if pressed:
             window = manager.get_active_window()
@@ -202,6 +206,40 @@ class InputEventManager:
             self._previous_non_modifier_key_event = self._last_non_modifier_key_event
             self._last_non_modifier_key_event = event
         self._last_input_event = event
+
+    def _emit_keyboard_event(
+        self,
+        event: input_event.KeyboardEvent,
+        keycode: int,
+        keysym: int,
+        modifiers: int,
+        text: str,
+        *,
+        pressed: bool,
+    ) -> bool:
+        """Offers the event to keyboard_event subscribers; returns True if one consumed it."""
+
+        try:
+            consumed = dbus_service.get_remote_controller().emit_keyboard_event(
+                keycode, keysym, modifiers, text, pressed=pressed
+            )
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            tokens = ["INPUT EVENT MANAGER: keyboard_event dispatch failed:", error]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+            return False
+
+        if consumed is not True:
+            return False
+
+        msg = "INPUT EVENT MANAGER: Event consumed by a keyboard_event subscriber."
+        debug.print_message(debug.LEVEL_INFO, msg, timestamp=True)
+
+        # Keep the duplicate-event check consistent across a consumed press and its release.
+        if not event.is_modifier_key():
+            self._previous_non_modifier_key_event = self._last_non_modifier_key_event
+            self._last_non_modifier_key_event = event
+        self._last_input_event = event
+        return True
 
     def _determine_keyboard_event_click_count(self, event: input_event.KeyboardEvent) -> int:
         """Determines the click count of event."""

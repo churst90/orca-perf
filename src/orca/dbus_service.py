@@ -814,6 +814,15 @@ class RemoteControllerHandler(Protocol):
     def append_clipboard_text(self, text: str, separator: str) -> None:
         """Appends text to the clipboard contents."""
 
+    def get_clipboard_text(self) -> str:
+        """Returns the clipboard contents, or "" if there are none."""
+
+    def display_braille_text(self, text: str, *, cursor_cell: int, duration_ms: int) -> None:
+        """Shows text on the braille display, bypassing normal line composition."""
+
+    def synthesize_key_event(self, keysym: int, *, pressed: bool) -> bool:
+        """Presses or releases the key that produces keysym. False if the keymap lacks it."""
+
     def get_active_window(self) -> typing.Optional[Atspi.Accessible]:  # noqa: UP045
         """Returns the active window."""
 
@@ -837,6 +846,13 @@ class OrcaRemoteController:  # pylint: disable=too-many-public-methods
         self._registered: dict[str, _ModuleRegistration] = {}
         self._pending_registrations: dict[str, object] = {}
         self._handler: RemoteControllerHandler | None = None
+        # In-process subscribers for extensions that mirror or intercept what
+        # Orca presents, such as a remote-access extension relaying speech,
+        # braille and keys to another machine. Each list is called in
+        # registration order; subscriber exceptions are logged and swallowed.
+        self._speech_emitted_subscribers: list[Callable[[str, str, str], None]] = []
+        self._braille_emitted_subscribers: list[Callable[[str, int], None]] = []
+        self._keyboard_event_subscribers: list[Callable[[bool, int, int, int, str], bool]] = []
 
     def set_handler(self, handler: RemoteControllerHandler) -> bool:
         """Sets the remote controller handler. Returns True if the request was accepted."""
@@ -868,6 +884,102 @@ class OrcaRemoteController:  # pylint: disable=too-many-public-methods
         """Returns the remote controller handler, if any."""
 
         return self._handler
+
+    def subscribe_speech_emitted(self, callback: Callable[[str, str, str], None]) -> None:
+        """Calls callback(text, voice_type, language) for each utterance Orca speaks.
+
+        text is the string about to be handed to the synthesizer. voice_type is
+        reserved and currently always "". language is the BCP 47 tag from the
+        voice family, or "". Callbacks run on the speech path's thread (normally
+        the GLib main loop) and must not block.
+        """
+
+        if callback not in self._speech_emitted_subscribers:
+            self._speech_emitted_subscribers.append(callback)
+
+    def unsubscribe_speech_emitted(self, callback: Callable[[str, str, str], None]) -> None:
+        """Removes a callback added with subscribe_speech_emitted."""
+
+        if callback in self._speech_emitted_subscribers:
+            self._speech_emitted_subscribers.remove(callback)
+
+    def emit_speech_emitted(self, text: str, voice_type: str = "", language: str = "") -> None:
+        """Notifies speech_emitted subscribers. Called by the speech servers."""
+
+        for callback in list(self._speech_emitted_subscribers):
+            self._call_subscriber("speech_emitted", callback, text, voice_type, language)
+
+    def subscribe_braille_emitted(self, callback: Callable[[str, int], None]) -> None:
+        """Calls callback(text, cursor_cell) each time the braille display is painted.
+
+        text is the visible portion of the line. cursor_cell is the 0-based cell
+        of the cursor, or -1 if none is shown. Painting needs braille enabled
+        in Orca but not a physical display, so a machine without one can still
+        mirror its braille elsewhere.
+        """
+
+        if callback not in self._braille_emitted_subscribers:
+            self._braille_emitted_subscribers.append(callback)
+
+    def unsubscribe_braille_emitted(self, callback: Callable[[str, int], None]) -> None:
+        """Removes a callback added with subscribe_braille_emitted."""
+
+        if callback in self._braille_emitted_subscribers:
+            self._braille_emitted_subscribers.remove(callback)
+
+    def emit_braille_emitted(self, text: str, cursor_cell: int = -1) -> None:
+        """Notifies braille_emitted subscribers. Called by braille.py."""
+
+        for callback in list(self._braille_emitted_subscribers):
+            self._call_subscriber("braille_emitted", callback, text, cursor_cell)
+
+    def subscribe_keyboard_event(
+        self, callback: Callable[[bool, int, int, int, str], bool]
+    ) -> None:
+        """Calls callback(pressed, keycode, keysym, modifiers, text) for each key event.
+
+        Subscribers see presses and releases before Orca's own command handling.
+        Returning True consumes the event as far as Orca is concerned: no Orca
+        command runs for it, and later subscribers don't see it. The key still
+        reaches the focused application; keeping it from the application takes
+        an Atspi.Device key grab.
+        """
+
+        if callback not in self._keyboard_event_subscribers:
+            self._keyboard_event_subscribers.append(callback)
+
+    def unsubscribe_keyboard_event(
+        self, callback: Callable[[bool, int, int, int, str], bool]
+    ) -> None:
+        """Removes a callback added with subscribe_keyboard_event."""
+
+        if callback in self._keyboard_event_subscribers:
+            self._keyboard_event_subscribers.remove(callback)
+
+    def emit_keyboard_event(
+        self, keycode: int, keysym: int, modifiers: int, text: str, *, pressed: bool
+    ) -> bool:
+        """Notifies keyboard_event subscribers; returns True if one consumed the event.
+
+        Subscribers are called as callback(pressed, keycode, keysym, modifiers, text).
+        """
+
+        args = (pressed, keycode, keysym, modifiers, text)
+        return any(
+            self._call_subscriber("keyboard_event", callback, *args) is True
+            for callback in list(self._keyboard_event_subscribers)
+        )
+
+    @staticmethod
+    def _call_subscriber(signal: str, callback: Callable[..., object], *args: object) -> object:
+        """Calls one subscriber, logging and swallowing anything it raises."""
+
+        try:
+            return callback(*args)
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            tokens = ["REMOTE CONTROLLER:", signal, "subscriber", callback, "raised:", error]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+            return None
 
     def start(self) -> bool:
         """Starts the D-Bus service."""
@@ -1100,6 +1212,72 @@ class OrcaRemoteController:  # pylint: disable=too-many-public-methods
 
         self._handler.append_clipboard_text(text, separator)
         return True
+
+    def set_clipboard_text(self, text: str) -> bool:
+        """Sets the clipboard contents. Kept for extensions written against this name."""
+
+        return self.set_clipboard_text_internal(text)
+
+    def get_clipboard_text(self) -> str:
+        """Returns the clipboard contents, or "" if there are none or no handler is ready."""
+
+        if self._handler is None:
+            msg = "REMOTE CONTROLLER: Cannot get clipboard text; no handler."
+            debug.print_message(debug.LEVEL_WARNING, msg, timestamp=True)
+            return ""
+
+        try:
+            return self._handler.get_clipboard_text()
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            tokens = ["REMOTE CONTROLLER: get_clipboard_text failed:", error]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+            return ""
+
+    def display_braille_text(
+        self, text: str, cursor_cell: int = -1, duration_ms: int | None = None
+    ) -> bool:
+        """Shows text on the braille display, bypassing normal line composition.
+
+        cursor_cell is the 0-based cursor cell, or -1 for none. With duration_ms
+        greater than 0 the previous contents come back after that long;
+        otherwise the text stays until the next normal refresh. Returns False if
+        braille is unavailable.
+        """
+
+        if self._handler is None:
+            msg = "REMOTE CONTROLLER: Cannot display braille text; no handler."
+            debug.print_message(debug.LEVEL_WARNING, msg, timestamp=True)
+            return False
+
+        try:
+            self._handler.display_braille_text(
+                text, cursor_cell=cursor_cell, duration_ms=duration_ms or 0
+            )
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            tokens = ["REMOTE CONTROLLER: display_braille_text failed:", error]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+            return False
+        return True
+
+    def synthesize_key_event(self, keysym: int, *, pressed: bool) -> bool:
+        """Presses or releases the key that produces keysym, via AT-SPI.
+
+        AT-SPI's press and release synth types take a hardware keycode, so the
+        keysym is looked up in the current keymap. Keysyms the keymap lacks
+        return False. Call twice, press then release, for a full keystroke.
+        """
+
+        if self._handler is None:
+            msg = "REMOTE CONTROLLER: Cannot synthesize key event; no handler."
+            debug.print_message(debug.LEVEL_WARNING, msg, timestamp=True)
+            return False
+
+        try:
+            return self._handler.synthesize_key_event(keysym, pressed=pressed)
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            tokens = ["REMOTE CONTROLLER: synthesize_key_event", hex(keysym), "failed:", error]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+            return False
 
     def get_active_window_internal(self) -> typing.Optional[Atspi.Accessible]:  # noqa: UP045
         """Returns the active window without a D-Bus round-trip."""

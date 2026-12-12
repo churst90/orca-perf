@@ -27,10 +27,13 @@ from typing import TYPE_CHECKING
 import gi
 
 gi.require_version("Atspi", "2.0")
-from gi.repository import Atspi
+gi.require_version("Gdk", "3.0")
+from gi.repository import Atspi, Gdk
 
 from . import (  # pylint: disable=no-name-in-module
+    braille_presenter,
     clipboard_manager,
+    debug,
     focus_manager,
     input_event,
     input_event_manager,
@@ -142,6 +145,37 @@ class RemoteControllerBridge:
         """Appends text to the clipboard contents."""
 
         clipboard_manager.get_manager().append_text(text, separator)
+
+    def get_clipboard_text(self) -> str:
+        """Returns the clipboard contents, or "" if there are none."""
+
+        return clipboard_manager.get_manager().get_text() or ""
+
+    def display_braille_text(self, text: str, *, cursor_cell: int, duration_ms: int) -> None:
+        """Shows text on the braille display, bypassing normal line composition."""
+
+        braille_presenter.get_presenter().present_text_with_cursor(
+            text, cursor_cell=cursor_cell, duration_ms=duration_ms
+        )
+
+    def synthesize_key_event(self, keysym: int, *, pressed: bool) -> bool:
+        """Presses or releases the key that produces keysym. False if the keymap lacks it."""
+
+        display = Gdk.Display.get_default()
+        if display is None:
+            msg = "REMOTE CONTROLLER BRIDGE: Cannot synthesize key event; no default display."
+            debug.print_message(debug.LEVEL_WARNING, msg, timestamp=True)
+            return False
+
+        found, entries = Gdk.Keymap.get_for_display(display).get_entries_for_keyval(keysym)
+        if not found or not entries:
+            tokens = ["REMOTE CONTROLLER BRIDGE: Keysym", hex(keysym), "is not in the keymap."]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+            return False
+
+        synth = Atspi.KeySynthType.PRESS if pressed else Atspi.KeySynthType.RELEASE
+        Atspi.generate_keyboard_event(entries[0].keycode, None, synth)
+        return True
 
     def get_active_window(self) -> Atspi.Accessible | None:
         """Returns the active window."""

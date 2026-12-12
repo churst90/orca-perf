@@ -587,6 +587,18 @@ class BraillePresenter(Extension):
             self._monitor.reapply_css(background=value)
         return True
 
+    def present_text_with_cursor(self, text: str, *, cursor_cell: int, duration_ms: int) -> None:
+        """Displays text with the cursor at cursor_cell (-1 for none), bypassing line composition.
+
+        With duration_ms greater than 0 the previous contents come back after that long;
+        otherwise the text stays until the next refresh.
+        """
+
+        if not self.use_braille():
+            return
+
+        braille.display_message(text, duration_ms, cursor_offset=cursor_cell)
+
     def present_pretranslated_braille(
         self, cells: str, obj: Atspi.Accessible | None = None
     ) -> None:

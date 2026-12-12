@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from . import debug, gsettings_registry, guilabels, language_utilities
+from . import dbus_service, debug, gsettings_registry, guilabels, language_utilities
 from .acss import ACSS
 
 if TYPE_CHECKING:
@@ -234,6 +234,25 @@ class SpeechServer:
         """Returns a list of all known VoiceFamily instances provided by the server."""
 
         return []
+
+    def _emit_speech_emitted(self, text: str, acss: ACSS | None) -> None:
+        """Hands text to the remote controller's speech_emitted subscribers.
+
+        Lives here so every backend reports the same speech. A failing
+        subscriber must never get in the way of the local speech that follows.
+        """
+
+        try:
+            language = ""
+            family = acss.get(ACSS.FAMILY) if acss else None
+            if isinstance(family, dict):
+                lang = family.get(VoiceFamily.LANG) or ""
+                dialect = family.get(VoiceFamily.DIALECT) or ""
+                language = f"{lang}-{dialect}" if (lang and dialect) else lang
+            dbus_service.get_remote_controller().emit_speech_emitted(text, "", language)
+        except Exception as error:  # pylint: disable=broad-exception-caught
+            tokens = [self._LOG_PREFIX, ": emitting speech_emitted failed:", error]
+            debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
 
     def _get_default_voice_language(
         self,

@@ -1133,8 +1133,11 @@ def _stub_orca_internals(test_context: OrcaTestContext) -> dict[str, object]:
 
     screen_reader_manager_mod = types.ModuleType("orca.screen_reader_manager")
     screen_reader_manager_mod.get_manager = test_context.Mock()
+    braille_presenter_mod = types.ModuleType("orca.braille_presenter")
+    braille_presenter_mod.get_presenter = test_context.Mock()
 
     stubs: dict[str, object] = {
+        "orca.braille_presenter": braille_presenter_mod,
         "orca.orca_platform": platform_mod,
         "orca.clipboard_manager": clipboard_manager_mod,
         "clipboard_manager_instance": clipboard_manager_instance,

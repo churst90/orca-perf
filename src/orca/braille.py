@@ -42,6 +42,7 @@ from gi.repository import GLib
 
 from . import (
     ax_cache_manager,
+    dbus_service,
     debug,
     language_utilities,
     script_manager,
@@ -2464,6 +2465,17 @@ def _update_viewport_for_cursor(
             debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
 
 
+def _emit_braille_emitted(visible: str) -> None:
+    """Hands the painted line to the remote controller's braille_emitted subscribers."""
+
+    cursor_cell = _STATE.cursor_cell - 1 if _STATE.cursor_cell > 0 else -1
+    try:
+        dbus_service.get_remote_controller().emit_braille_emitted(visible, cursor_cell)
+    except Exception as error:  # pylint: disable=broad-exception-caught
+        tokens = ["BRAILLE: emitting braille_emitted failed:", error]
+        debug.print_tokens(debug.LEVEL_WARNING, tokens, timestamp=True)
+
+
 def _paint_display(line_info: _LineInfo, start_position: int, end_position: int) -> bool:
     """Render the current viewport segment to device and monitor."""
 
@@ -2546,6 +2558,7 @@ def _paint_display(line_info: _LineInfo, start_position: int, end_position: int)
             line_info.attribute_mask or None,
         )
 
+    _emit_braille_emitted(line_info.string[start_position:end_position])
     return True
 
 
@@ -2714,14 +2727,14 @@ def _init_flash(flash_time: int) -> None:
         _STATE.flash_event_source_id = _FLASH_EVENT_SOURCE_ID_INDEFINITE
 
 
-def display_message(message: str, flash_time: int = 0) -> None:
+def display_message(message: str, flash_time: int = 0, cursor_offset: int = -1) -> None:
     """Display a message for the specified amount of time."""
 
     tokens = ["BRAILLE: Display message: '", message, "' (flash_time:", flash_time, ")"]
     debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
 
     _init_flash(flash_time)
-    region = Region(" ".join(message.splitlines()), -1)
+    region = Region(" ".join(message.splitlines()), cursor_offset)
     line = Line(region)
     display_line(line, region, stop_flash=False)
 
