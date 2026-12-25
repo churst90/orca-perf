@@ -650,6 +650,74 @@
           <tr>
             <th>
               <p>
+                Cycle to the next synthesizer setting
+              </p>
+            </th>
+            <td>
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Ctrl</key>
+                  <key its:translate="yes">Shift</key>
+                  <key its:translate="yes">Right Arrow</key>
+                </keyseq>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <p>
+                Cycle to the previous synthesizer setting
+              </p>
+            </th>
+            <td>
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Ctrl</key>
+                  <key its:translate="yes">Shift</key>
+                  <key its:translate="yes">Left Arrow</key>
+                </keyseq>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <p>
+                Increase the selected synthesizer setting
+              </p>
+            </th>
+            <td>
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Ctrl</key>
+                  <key its:translate="yes">Shift</key>
+                  <key its:translate="yes">Up Arrow</key>
+                </keyseq>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <p>
+                Decrease the selected synthesizer setting
+              </p>
+            </th>
+            <td>
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Ctrl</key>
+                  <key its:translate="yes">Shift</key>
+                  <key its:translate="yes">Down Arrow</key>
+                </keyseq>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <p>
                 Cycle to the next voice set
               </p>
             </th>
@@ -2155,6 +2223,21 @@
           <tr>
             <th>
               <p>
+                Go to next sentence
+              </p>
+            </th>
+            <td>
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Right Arrow</key>
+                </keyseq>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <p>
                 Go to next word
               </p>
             </th>
@@ -2191,6 +2274,21 @@
               <p its:translate="no">
                 <keyseq>
                   <key its:translate="yes">Up Arrow</key>
+                </keyseq>
+              </p>
+            </td>
+          </tr>
+          <tr>
+            <th>
+              <p>
+                Go to previous sentence
+              </p>
+            </th>
+            <td>
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Left Arrow</key>
                 </keyseq>
               </p>
             </td>
@@ -5469,8 +5567,11 @@
               </p>
             </th>
             <td>
-              <p>
-                Unbound
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key>N</key>
+                </keyseq>
               </p>
             </td>
           </tr>
@@ -5505,8 +5606,12 @@
               </p>
             </th>
             <td>
-              <p>
-                Unbound
+              <p its:translate="no">
+                <keyseq>
+                  <key its:translate="yes">Orca Modifier</key>
+                  <key its:translate="yes">Shift</key>
+                  <key>N</key>
+                </keyseq>
               </p>
             </td>
           </tr>

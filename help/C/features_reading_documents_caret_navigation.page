@@ -115,6 +115,14 @@
         </item>
         <item>
           <p>
+            <gui>Go to next sentence</gui>: <keyseq>
+              <key>Orca Modifier</key>
+              <key>Right Arrow</key>
+            </keyseq>
+          </p>
+        </item>
+        <item>
+          <p>
             <gui>Go to next word</gui>: <keyseq>
               <key>Ctrl</key>
               <key>Right Arrow</key>
@@ -132,6 +140,14 @@
           <p>
             <gui>Go to previous line</gui>: <keyseq>
               <key>Up Arrow</key>
+            </keyseq>
+          </p>
+        </item>
+        <item>
+          <p>
+            <gui>Go to previous sentence</gui>: <keyseq>
+              <key>Orca Modifier</key>
+              <key>Left Arrow</key>
             </keyseq>
           </p>
         </item>

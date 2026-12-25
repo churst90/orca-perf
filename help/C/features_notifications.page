@@ -36,7 +36,10 @@
     <list>
       <item>
         <p>
-          <gui>Present last notification message</gui>: Unbound by default.
+          <gui>Present last notification message</gui>: <keyseq>
+            <key>Orca Modifier</key>
+            <key>N</key>
+          </keyseq>
         </p>
         <p>
           Presents the most recent message and how long ago it was received.
@@ -60,7 +63,11 @@
       </item>
       <item>
         <p>
-          <gui>Present notification messages list</gui>: Unbound by default.
+          <gui>Present notification messages list</gui>: <keyseq>
+            <key>Orca Modifier</key>
+            <key>Shift</key>
+            <key>N</key>
+          </keyseq>
         </p>
         <p>
           Opens a list of recent messages, newest first, alongside how long ago each was
