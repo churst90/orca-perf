@@ -63,7 +63,17 @@ class ScriptManager:
         self._default_script: default.Script | None = None
         self._active_script: default.Script | None = None
         self._active: bool = False
+        self._toolkit_by_ancestor: dict[int, str] = {}
         debug.print_message(debug.LEVEL_INFO, "SCRIPT MANAGER: Initialized", timestamp=True)
+
+    # Depth cap for the ancestor search in _toolkit_from_ancestors. Toolkit-bearing
+    # ancestors sit within a few hops of any object that lacks the attribute, so this
+    # only bounds the cost of pathological or broken hierarchies.
+    _MAX_TOOLKIT_ANCESTOR_DEPTH = 8
+
+    # Key in _toolkit_scripts for the default script given to objects whose toolkit has
+    # no script of its own, hosted by an application whose toolkit does.
+    _GENERIC_TOOLKIT = "default"
 
     def activate(self) -> None:
         """Called when this script manager is activated."""
@@ -103,6 +113,7 @@ class ScriptManager:
         self._app_scripts = {}
         self._toolkit_scripts = {}
         self._custom_scripts = {}
+        self._toolkit_by_ancestor = {}
         self._active = False
         debug.print_message(debug.LEVEL_INFO, "SCRIPT MANAGER: Deactivated", timestamp=True)
 
@@ -149,10 +160,75 @@ class ScriptManager:
         debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
         return name
 
+    def _toolkit_from_ancestors(self, obj: Atspi.Accessible) -> str:
+        """Returns the toolkit reported by the nearest ancestor of obj which reports one.
+
+        The answer is memoized per ancestor. Objects lacking the toolkit attribute are
+        numerous and short-lived -- every web element has none, and so does every cell of
+        a GTK tree view -- whereas the ancestors which answer for them are few and long
+        lived. Since AXObject.get_parent is an uncached AT-SPI call, memoizing keeps this
+        off the hot path: the first cell of a table pays the walk, its siblings pay one
+        get_parent and a dictionary lookup.
+        """
+
+        visited: list[int] = []
+        parent = AXObject.get_parent(obj)
+        depth = 0
+        name = ""
+        conclusive = False
+        while parent is not None:
+            if AXUtilities.is_application(parent):
+                # Reaching the application without finding the attribute is a real
+                # answer: nothing in this object's ancestry reports a toolkit.
+                conclusive = True
+                break
+            if depth >= self._MAX_TOOLKIT_ANCESTOR_DEPTH:
+                break
+            key = hash(parent)
+            if (cached := self._toolkit_by_ancestor.get(key)) is not None:
+                name, conclusive = cached, True
+                break
+            visited.append(key)
+            if name := AXObject.get_attribute(parent, "toolkit"):
+                conclusive = True
+                tokens = ["SCRIPT MANAGER:", obj, "inherits toolkit", name, "from", parent]
+                debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
+                break
+            parent = AXObject.get_parent(parent)
+            depth += 1
+
+        # Only cache a result the walk actually established. Stopping at the depth cap
+        # says nothing about what a longer walk would have found.
+        if conclusive:
+            for key in visited:
+                self._toolkit_by_ancestor[key] = name
+
+        return name
+
+    def _reported_toolkit(self, obj: Atspi.Accessible | None) -> str:
+        """Returns the toolkit obj reports, or else the one its nearest ancestor reports."""
+
+        if obj is None:
+            return ""
+
+        # Some toolkits expose the toolkit attribute on only a subset of their objects.
+        # GTK's tree-view cells, for instance, expose no object attributes at all, while
+        # every one of their ancestors is marked "GTK". When the object itself is silent,
+        # inherit the answer from the nearest ancestor which is not, rather than leaving
+        # the caller to fall back on the toolkit of the application. That fallback is
+        # wrong whenever an application built with one toolkit hosts a dialog built with
+        # another; see get_script.
+        return AXObject.get_attribute(obj, "toolkit") or self._toolkit_from_ancestors(obj)
+
     def _toolkit_for_object(self, obj: Atspi.Accessible) -> str | None:
         """Returns the name of the toolkit associated with obj."""
 
-        name = AXObject.get_attribute(obj, "toolkit")
+        return self._script_toolkit(self._reported_toolkit(obj))
+
+    @staticmethod
+    def _script_toolkit(name: str | None) -> str | None:
+        """Returns the toolkit script name for the toolkit name, or None if it has none."""
+
         if name == "WPEWebKit":
             return "WebKitGTK"
         if name and name not in toolkits.__all__:
@@ -263,6 +339,7 @@ class ScriptManager:
         custom_script: default.Script | None = None
         app_script: default.Script | None = None
         toolkit_script: default.Script | None = None
+        generic_toolkit = False
 
         role_name = self._script_for_role(obj)
         if role_name:
@@ -273,7 +350,8 @@ class ScriptManager:
                 custom_scripts[role_name] = custom_script
             self._custom_scripts[app] = custom_scripts
 
-        obj_toolkit = self._toolkit_for_object(obj)
+        reported_toolkit = self._reported_toolkit(obj)
+        obj_toolkit = self._script_toolkit(reported_toolkit)
         if obj_toolkit:
             toolkit_scripts = self._toolkit_scripts.get(app, {})
             toolkit_script = toolkit_scripts.get(obj_toolkit)
@@ -283,6 +361,26 @@ class ScriptManager:
                 toolkit_script = self._create_script(app, obj)
                 toolkit_scripts[obj_toolkit] = toolkit_script
             self._toolkit_scripts[app] = toolkit_scripts
+        elif (
+            app
+            and reported_toolkit
+            and AXUtilities.get_application_toolkit_name(app) in toolkits.__all__
+        ):
+            # obj's toolkit has no script of its own, but the toolkit of its app does.
+            # Chromium's GTK file chooser is the case that matters in practice. It is
+            # exposed as a separate application whose toolkit is reported as "Chromium",
+            # while every widget in it is GTK. Given the app script, i.e. the web script,
+            # those widgets lose Up and Down to caret navigation and the file list never
+            # sees them. They belong to the default script, as in a GTK application.
+            toolkit_scripts = self._toolkit_scripts.get(app, {})
+            toolkit_script = toolkit_scripts.get(self._GENERIC_TOOLKIT)
+            if not toolkit_script:
+                tokens = ["SCRIPT MANAGER: Creating generic toolkit script for", app, obj]
+                debug.print_tokens(debug.LEVEL_INFO, tokens, timestamp=True)
+                toolkit_script = self.get_default_script(app)
+                toolkit_scripts[self._GENERIC_TOOLKIT] = toolkit_script
+            self._toolkit_scripts[app] = toolkit_scripts
+            generic_toolkit = True
 
         try:
             if not app:
@@ -311,10 +409,11 @@ class ScriptManager:
             return custom_script
 
         # Only defer to the toolkit script for this object if the app script
-        # is based on a different toolkit.
+        # is based on a different toolkit. Every script derives from the default
+        # script, so the generic one is chosen by toolkit rather than by class.
         if (
             toolkit_script
-            and not issubclass(app_script.__class__, toolkit_script.__class__)
+            and (generic_toolkit or not issubclass(app_script.__class__, toolkit_script.__class__))
             and not (AXUtilities.is_frame(obj) or AXUtilities.is_status_bar(obj))
         ):
             tokens = ["SCRIPT MANAGER: Script is toolkit script", toolkit_script]
@@ -415,6 +514,11 @@ class ScriptManager:
 
             with contextlib.suppress(KeyError):
                 self._custom_scripts.pop(app)
+
+            # Ancestors of a departed app are gone too. Mapping a memoized ancestor back
+            # to its app is not worth the bookkeeping for a dictionary this small, so
+            # drop the lot and let it repopulate lazily.
+            self._toolkit_by_ancestor = {}
 
 
 _manager: ScriptManager = ScriptManager()

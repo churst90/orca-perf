@@ -144,3 +144,110 @@ class TestScriptManager:
         assert closed not in manager._toolkit_scripts
         assert closed not in manager._custom_scripts
         assert closed not in manager._sleep_mode_scripts
+
+
+@pytest.mark.unit
+class TestToolkitInheritance:
+    """Tests choosing scripts for objects which do not report their toolkit."""
+
+    @staticmethod
+    def _tree(test_context: OrcaTestContext, toolkits: dict[str, str]) -> dict[str, object]:
+        """Builds app > window > list > cell(s), patching AXObject to walk it."""
+
+        names = ["app", "window", "list", "cell", "sibling"]
+        nodes = {name: test_context.Mock(name=name) for name in names}
+        parents = {
+            "window": "app",
+            "list": "window",
+            "cell": "list",
+            "sibling": "list",
+        }
+        by_id = {id(node): name for name, node in nodes.items()}
+        get_parent = test_context.patch(
+            "orca.script_manager.AXObject.get_parent",
+            side_effect=lambda obj: nodes.get(parents.get(by_id[id(obj)], "")),
+        )
+        test_context.patch(
+            "orca.script_manager.AXObject.get_attribute",
+            side_effect=lambda obj, _attr: toolkits.get(by_id[id(obj)], ""),
+        )
+        test_context.patch(
+            "orca.script_manager.AXUtilities.is_application",
+            side_effect=lambda obj: obj is nodes["app"],
+        )
+        nodes["get_parent"] = get_parent
+        return nodes
+
+    def test_inherits_from_nearest_ancestor(
+        self, manager: ScriptManager, test_context: OrcaTestContext
+    ) -> None:
+        """A silent object takes the toolkit of its nearest ancestor which reports one."""
+
+        nodes = self._tree(test_context, {"app": "Chromium", "window": "GTK", "list": "GTK"})
+        assert manager._reported_toolkit(nodes["cell"]) == "GTK"
+
+    def test_walk_is_memoized(self, manager: ScriptManager, test_context: OrcaTestContext) -> None:
+        """Siblings reuse the answer found for their shared ancestors."""
+
+        nodes = self._tree(test_context, {"app": "Chromium", "window": "GTK"})
+        assert manager._reported_toolkit(nodes["cell"]) == "GTK"
+        get_parent = nodes["get_parent"]
+        get_parent.reset_mock()
+        assert manager._reported_toolkit(nodes["sibling"]) == "GTK"
+        assert get_parent.call_count == 1
+
+    def test_silent_ancestry(self, manager: ScriptManager, test_context: OrcaTestContext) -> None:
+        """An object whose ancestry reports nothing still reports nothing."""
+
+        nodes = self._tree(test_context, {"app": "Chromium"})
+        assert manager._reported_toolkit(nodes["cell"]) == ""
+        assert not manager._toolkit_for_object(nodes["cell"])
+
+    def test_depth_cap_is_not_cached(
+        self, manager: ScriptManager, test_context: OrcaTestContext
+    ) -> None:
+        """Stopping at the depth cap does not record an answer."""
+
+        nodes = self._tree(test_context, {"window": "GTK"})
+        test_context.patch_object(manager, "_MAX_TOOLKIT_ANCESTOR_DEPTH", new=1)
+        assert manager._reported_toolkit(nodes["cell"]) == ""
+        assert manager._toolkit_by_ancestor == {}
+
+    def _script_for(
+        self,
+        manager: ScriptManager,
+        test_context: OrcaTestContext,
+        app_toolkit: str,
+    ) -> tuple[object, object, object]:
+        """Returns (chosen, app script, default script) for the cell of a GTK list."""
+
+        nodes = self._tree(test_context, {"window": "GTK", "list": "GTK"})
+        test_context.patch("orca.script_manager.AXUtilities.is_terminal", return_value=False)
+        test_context.patch("orca.script_manager.AXUtilities.is_frame", return_value=False)
+        test_context.patch("orca.script_manager.AXUtilities.is_status_bar", return_value=False)
+        test_context.patch(
+            "orca.script_manager.AXUtilities.get_application_toolkit_name",
+            return_value=app_toolkit,
+        )
+        sleep_manager = test_context.patch("orca.script_manager.sleep_mode_manager.get_manager")
+        sleep_manager.return_value.is_active_for_app.return_value = False
+        app_script = test_context.Mock(name="app_script")
+        generic = test_context.Mock(name="default_script")
+        test_context.patch_object(manager, "_create_script", return_value=app_script)
+        test_context.patch_object(manager, "get_default_script", return_value=generic)
+        chosen = manager.get_script(nodes["app"], nodes["cell"])
+        return chosen, app_script, generic
+
+    def test_gtk_dialog_in_chromium(
+        self, manager: ScriptManager, test_context: OrcaTestContext
+    ) -> None:
+        """GTK widgets hosted by a Chromium application get the default script."""
+
+        chosen, _app_script, generic = self._script_for(manager, test_context, "Chromium")
+        assert chosen is generic
+
+    def test_gtk_application(self, manager: ScriptManager, test_context: OrcaTestContext) -> None:
+        """GTK widgets in a GTK application keep the application script."""
+
+        chosen, app_script, _generic = self._script_for(manager, test_context, "GTK")
+        assert chosen is app_script
