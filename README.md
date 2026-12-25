@@ -1,205 +1,159 @@
-# Orca v52.alpha
+# Orca with Cody's patches
 
-[TOC]
+This repository used to hold **orca-perf**, a heavily modified fork of the
+[Orca screen reader](https://gitlab.gnome.org/GNOME/orca). The fork is retired.
+Upstream Orca caught up on most of what the fork existed for, so the `main`
+branch is now plain upstream Orca with a small set of patches on top. It is
+the Orca I run every day.
 
-## Attention Application Developers
+- **Base:** upstream Orca main (52 in development), commit `2e731f712`
+  (2026-12-24).
+- **On top:** ten patches, listed below, each one a single commit.
+- **Last on the branch:** a regenerated help (`help_ng`) commit, needed only so
+  the unit tests pass with the new commands and settings, plus this README.
 
-If you are an application developer trying to make your application work with Orca, please see the
-[README for application developers](docs/application-developers.md).
+For everything about Orca itself (building, dependencies, reporting bugs) see
+the [upstream README](https://gitlab.gnome.org/GNOME/orca/-/blob/main/README.md).
 
-## Introduction
+## The patches
 
-Orca is a free, open source, flexible, and extensible screen reader
-that provides access to the graphical desktop via user-customizable
-combinations of speech and/or braille.
+### 1. File pickers in Chromium-based browsers
 
-Orca works with applications and toolkits that support the assistive
-technology service provider interface (AT-SPI), which is the primary
-assistive technology infrastructure for Solaris and Linux. While Orca
-is part of the GNOME Project, it can be used in any accessible desktop
-environment.
+Chromium's GTK file chooser (Chrome, Brave, Chromium, Electron apps) reports
+its toolkit as "Chromium", but the file list inside it is GTK. The list cells
+carry no toolkit attribute, so Orca handed them to the web script, which ate
+Up and Down arrow for caret navigation. Arrowing through files did nothing
+and said nothing.
 
-See <https://orca.gnome.org> for detailed information on Orca,
-including how to run Orca, how to communicate with the Orca user
-community, and where to log bugs and feature requests.
+Now, when an object reports no toolkit, Orca asks its nearest ancestor that
+does before falling back to the application. And when the object's own toolkit
+has no script while its application's does, it gets the default script, the
+same one it would get inside a GTK application. The ancestor walk is cached and
+bounded so it stays cheap on busy web pages.
 
-## Dependencies
+### 2. Sentence navigation
 
-Orca has the following dependencies:
+`Orca+Left` and `Orca+Right` move by sentence during caret navigation,
+alongside characters (arrows) and words (`Ctrl+arrows`). At the end of an
+object they cross into the next one the same way word navigation does.
 
-* meson: The build system used by Orca
-* Python 3: Python platform
-* pygobject-3.0: Python bindings for the GObject library
-* gtk+-3.0: GTK+ toolkit
-* at-spi2-core 2.60.0 or newer, built with Python support.
-  Mouse review on X11 requires at-spi2-core to be built with libXRes support.
-* gpaste: Clipboard manager for non-KDE Wayland sessions (optional).
-  This is needed for Orca's commands which copy or append items to the clipboard.
-  In KDE sessions, Orca attempts to use Klipper.
-* python3-babel: Babel support for localized language display names (strongly encouraged).
-  Without Babel, languages in Orca's UI will be displayed as codes rather than names.
-* python3-brlapi: BrlAPI (<https://mielke.cc/brltty/>) support for braille (optional)
-* python3-dasbus: Dasbus (<https://dasbus.readthedocs.io/>) support for remote control of Orca
-* python3-louis: Liblouis (<https://liblouis.io/>) support for contracted braille (optional)
-* python3-psutil: Process and system utilities (optional)
-* python3-setproctitle: Python library to set the process title (strongly encouraged).
-  This causes `pidof orca` to work. It also updates `/proc/<Orca's pid>/cmdline` to
-  contain "orca". The latter is checked by Chromium-based browsers to automatically enable
-  full accessibility support without the need for `--force-rendereer-accessibility`.
-* python3-speechd: Python bindings for Speech Dispatcher (optional)
-* gstreamer-1.0: GStreamer - Streaming media framework (optional)
-* cargo: Used to build MathCAT (<https://daisy.github.io/MathCAT/>) for MathML support.
-  MathCAT is built by default, so cargo is required unless you opt out by
-  passing `-Dmathcat=false` to `meson setup`.
+### 3 and 4. NVDA-style "role first" while arrowing
 
-You are strongly encouraged to also have the latest stable versions
-of AT-SPI2 and ATK for the GNOME 51.x release.
+With this on, things you arrow onto announce what they are before what they
+say: "link Download", "heading level 2 Summary". Commands where you asked for a specific kind of thing (heading and link
+quick keys, Where Am I, Tab) still read content first, the same as NVDA's
+browse mode.
 
-## Note for Braille Users
+- Master switch: Preferences, Speech, or the
+  `speak-role-first-during-caret-navigation` key in `org.gnome.Orca.Speech`.
+  **Off by default.**
+- Per-role switches, one checkbox each in Preferences ("Role first: links" and
+  so on), stored in the `speak-role-first-roles` key. Covered roles: links,
+  headings, check boxes, push buttons, radio buttons, page tabs, edit fields,
+  password fields and toggle buttons. All on by default, so turning on the
+  master switch turns on all of them.
+- Text fields are called "edit" and "password edit", as NVDA and JAWS say.
 
-You can determine if the Python bindings for BrlAPI are installed by running the following command:
+### 5. Text areas are "edit" too
 
-```sh
-python -c "import brlapi"
-```
+Multi-line text widgets and read-only text areas also say "edit", so a
+read-only one reads as "read only edit", as NVDA does.
 
-If you get an error, the Python bindings for BrlAPI are not installed.
+### 6. Repeated symbols
 
-## Building and Installing Orca
+A run of repeated symbols used to be spoken as a count, such as "16 dot
+characters", and the word "characters" ran into whatever came next. Now the
+symbol is spoken three times ("dot dot dot"), as NVDA does. The repeated
+character limit setting still decides when this kicks in. Flat review and
+character navigation still give you the exact count.
 
-If you want to build Orca in a directory called `_build` and install Orca using
-your distro's default location (e.g `/usr/local`):
+### 7. Synthesizer settings ring
 
-```sh
-meson setup _build
-meson compile -C _build
-meson install -C _build
-```
+- `Orca+Ctrl+Shift+Left` and `Right` pick rate, pitch, volume or inflection.
+- `Orca+Ctrl+Shift+Up` and `Down` change the one you picked.
 
-The installer will prompt you for `sudo` permission if needed.
+It sits one modifier away from the object navigator on `Orca+Ctrl+arrows`.
 
-To specify an alternative install location, use `-D prefix=` during setup
-(e.g. `meson setup -D prefix=$HOME/orca-test _build`).
+### 8. Start and stop wording
 
-To rebuild, either remove the build directory you created before (e.g. `_build`)
-or add the `--reconfigure` flag to the end of your existing `meson setup` command.
+"Screen reader on." becomes "Orca ready." and "Screen reader off." becomes
+"Quitting Orca." This one is personal taste, so it won't be sent upstream.
 
-To uninstall, `cd` into the build directory you created and use `ninja uninstall`,
-or `sudo ninja uninstall` if you had installed Orca with `sudo` permission.
-Note that this will not remove the bytecode files in `__pycache__`. See this
-[meson issue](https://github.com/mesonbuild/meson/issues/12798).
+### 9. Hooks for remote-access extensions
 
-## Running Orca
+These are the hooks [orca-remote](https://github.com/churst90/orca-remote)
+needs to mirror your speech and braille to another machine and to send your
+keys to it. They used to exist only in the old fork. Extensions get them from
+the remote controller (`dbus_service.get_remote_controller()`):
 
-If you wish to modify your Orca preferences, you can press "Insert+space"
-while Orca is running.
+- `subscribe_speech_emitted(callback)`: called with `(text, voice_type,
+  language)` for everything Orca speaks. That includes typed characters,
+  moving by character, key echo and every Say All chunk, with either speech
+  backend (Speech Dispatcher or Spiel). Before this, only whole strings were
+  reported, so the other machine never heard characters.
+  [@serrebidev](https://github.com/serrebidev) found that gap and wrote the
+  fix.
+- `subscribe_braille_emitted(callback)`: called with `(text, cursor_cell)`
+  each time the braille display is painted. Braille has to be turned on in
+  Orca, but you don't need a display attached.
+- `subscribe_keyboard_event(callback)`: called with `(pressed, keycode,
+  keysym, modifiers, text)` for every key before Orca's own commands see it.
+  Returning `True` keeps the key from Orca. To also keep it from the focused
+  application, the extension needs a key grab.
+- `display_braille_text`, `synthesize_key_event(keysym, pressed=...)`,
+  `get_clipboard_text` and `set_clipboard_text`. `pressed` must be passed by
+  name.
 
-To get help while running Orca, press "Insert+H".  This will enable
-"learn mode", which provides a spoken and brailled description of what
-various keyboard and braille input device actions will do.  To exit
-learn mode, press "Escape."  Finally, the preferences dialog contains
-a "Key Bindings" tab that lists the keyboard binding for Orca.
+Each `subscribe_` has a matching `unsubscribe_`. A subscriber that raises an
+error is logged and skipped, and Orca carries on.
 
-For more information, see the Orca documentation which is available
-within Orca as well as at <https://gnome.pages.gitlab.gnome.org/orca/help>.
+Upstream Orca has its own extension hooks for speech and braille output
+(`on_speech_output` and `on_braille_output`). By design it won't let an
+extension see every keystroke, so key forwarding will always need a patch like
+this one.
 
-## Orca's Scripts, Features, and User Extensions
+### 10. Keys for the notification history
 
-Orca's scripts provide access to applications and toolkits by responding to
-accessible events. For instance, when focus changes in an application, that
-application will emit an accessible event, `object:state-changed:focused`,
-which is then handled by the script associated with the application or toolkit.
-To see examples of scripts, look in `src/orca/scripts` of the source tree.
+Orca keeps a history of the notifications it reads, but its commands have no
+keys by default, so most people never find it. This binds them, in both the
+desktop and laptop layouts:
 
-Scripts can import features, but the features themselves do not live inside
-the script; they live in navigators, presenters, and other such "extension"
-modules. Starting with version 51, Orca also supports user extensions.
-For more information, see [user-extensions.md](docs/user-extensions.md).
+- **Orca+N** reads the most recent notification and how long ago it came in.
+- **Orca+Shift+N** opens the history list, newest first. Arrow through it;
+  **Clear** empties the history and **Close** keeps it.
 
-## Remote Controller (D-Bus Interface)
+Previous and next notification stay unbound; the list covers browsing. No
+other default command uses N with the Orca key. The history is kept in memory
+only, so it is empty again after Orca restarts.
 
-Orca provides a D-Bus interface that allows external applications to remotely control Orca's
-functionality and present messages to users. For detailed usage instructions, examples, and
-API documentation, see [remote-controller.md](docs/remote-controller.md).
+## Using the patches
 
-## GSettings Support
-
-Starting with Orca v50, Orca uses GSettings for its configuration. A list of Orca's
-schemas, keys, defaults, and enums is available in [gsettings-schemas.md](docs/gsettings-schemas.md).
-
-## Spiel Text-to-Speech Support
-
-By default, Orca uses speech-dispatcher for its TTS support. There is also basic support for
-[Spiel](https://github.com/project-spiel) which allows choosing voices from multiple synthesizers,
-currently including eSpeak and Piper.
-
-To test Spiel, configure Orca to build from the latest source. Once compiled,
-`meson devenv` will be used to run Orca.
+Build `main` like upstream Orca (see the upstream README), or apply the
+patches to your distribution's Orca package. To export them as patch files:
 
 ```sh
-meson setup --force-fallback-for=spiel -Dspiel=true _build
-meson compile -C _build
-meson install -C _build
+git format-patch 2e731f712..main~2
 ```
 
-If you have an existing build directory, don't forget to use `--reconfigure`. If
-you have problems after an update, you may need to re-build and re-install:
+That gives you `0001` to `0010`. On Gentoo, drop them in
+`/etc/portage/patches/app-accessibility/orca/` and rebuild Orca.
 
-```sh
-meson subprojects purge --confirm
-meson setup --reconfigure --force-fallback-for=spiel -Dspiel=true _build 
-meson compile --clean -C _build
-meson install -C _build
+The patches are rebased onto upstream from time to time. When that happens
+this branch is force-pushed.
 
-# Ensure any old Spiel providers get restarted
-flatpak kill ai.piper.Speech.Provider
-flatpak kill org.espeak.Speech.Provider
-```
+## Upstream
 
-Then install the Flatpak for one or more speech providers (i.e. piper or speak) by running the
-commands in the [Spiel documentation](https://project-spiel.org/install.html)
+Patch 1 (the file picker fix) is meant to go upstream. The others change
+Orca's defaults or wording in ways upstream may not want, so they live here.
 
-To switch from Speech Dispatcher to Spiel, use `orca --replace --speech-system=spiel`. Using
-this flag is highly recommended while Orca's Spiel support is experimental. If you would like
-to use Spiel by default, you can select it in Orca's Preferences dialog. To then switch back
-to Speech Dispatcher, use `orca --replace --speech-system=speechdispatcherfactory`.
+## The old orca-perf fork
 
-```sh
-# Enter the development environment
-meson devenv -C _build
+The old fork is still here, unchanged, on the
+[`perf/atspi-event-cache`](https://github.com/churst90/orca-perf/tree/perf/atspi-event-cache)
+branch. It is not maintained and won't get new changes. You don't need it for
+[orca-remote](https://github.com/churst90/orca-remote) any more: patch 9 above
+brings over the hooks orca-remote uses.
 
-# Run Orca
-orca --replace --speech-system=spiel
+## License
 
-# Exit the development environment
-exit
-```
-
-### Building Spiel from Source
-
-For advanced users, Spiel and providers may be built from source. If you are
-unsure, consider using the available Flatpaks and consult the documentation for
-your distribution before proceeding.
-
-1. Build and install Orca with Spiel
-
-   Be sure to build Orca as described above, so the correct `libspeechprovider`
-   version is available when building a provider in the next step. If you
-   previously built Orca, follow the steps to update and re-build before
-   continuing.
-
-2. Next build and install a provider
-
-   ```sh
-   # Clone the repository, then select a provider in the "providers/" directory
-   git clone https://github.com/eeejay/spiel-demos.git
-   cd spiel-demos/providers/espeak
-
-   # Build and install
-   meson setup _build
-   meson compile -C _build
-   meson install -C _build
-   ```
-
-Now start Orca following the [instructions](#spiel-text-to-speech-support) above and
-the Spiel providers you installed will start automatically.
+Same as Orca: LGPL 2.1 or later. See [COPYING](COPYING).
