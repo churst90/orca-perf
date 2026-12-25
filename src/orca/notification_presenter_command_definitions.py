@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from . import cmdnames, guilabels
+from . import cmdnames, guilabels, keybindings
 from .command import Command, KeyboardCommand
 from .help_metadata import CommandDoc, CommandGroupDoc
 
@@ -71,12 +71,17 @@ def get_documentation() -> CommandGroupDoc:
 def get_commands(owner: NotificationPresenter) -> list[Command]:
     """Returns commands for notifications."""
 
+    kb_orca_n = keybindings.KeyBinding("n", keybindings.ORCA_MODIFIER_MASK)
+    kb_orca_shift_n = keybindings.KeyBinding("n", keybindings.ORCA_SHIFT_MODIFIER_MASK)
+
     return [
         KeyboardCommand(
             "present_last_notification",
             owner.present_last_notification,
             owner.GROUP_LABEL,
             cmdnames.NOTIFICATION_MESSAGES_LAST,
+            desktop_keybinding=kb_orca_n,
+            laptop_keybinding=kb_orca_n,
         ),
         KeyboardCommand(
             "present_next_notification",
@@ -95,5 +100,7 @@ def get_commands(owner: NotificationPresenter) -> list[Command]:
             owner.show_notification_list,
             owner.GROUP_LABEL,
             cmdnames.NOTIFICATION_MESSAGES_LIST,
+            desktop_keybinding=kb_orca_shift_n,
+            laptop_keybinding=kb_orca_shift_n,
         ),
     ]
